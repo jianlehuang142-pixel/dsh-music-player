@@ -1,0 +1,3 @@
+# DSH Music Player
+
+Initializing repository...
