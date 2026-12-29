@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Music player">
+  <rect x="17.5" y="9.2" width="2.7" height="17.2" rx="1.35" fill="#356FE3"/>
+  <ellipse cx="13.5" cy="26" rx="5.5" ry="4.3" transform="rotate(-24 13.5 26)" fill="#356FE3"/>
+  <path d="M19.8 9.4c4.7.6 7.6 3.7 7.9 8.7-1.7-2.8-4.3-4.4-7.9-4.7z" fill="#7FA6F5"/>
+</svg>

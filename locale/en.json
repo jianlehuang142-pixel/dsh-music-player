@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Music player",
+    "description": "A left-sidebar music panel: import MP3, M4A, MP4, and FLAC files, switch between sequential, shuffle, and repeat-one playback, and paste a Bilibili link to extract its audio into the local music folder."
+  }
+}

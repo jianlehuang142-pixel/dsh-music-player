@@ -1,0 +1,10 @@
+node_modules/
+.dsh-music/
+.tmp/
+*.zip
+*.m4a
+*.mp3
+*.mp4
+*.flac
+.DS_Store
+Thumbs.db
