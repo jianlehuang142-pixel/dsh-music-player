@@ -3811,6 +3811,7 @@ html[data-platform='darwin'] .dsh-music-content {
       const [lyricsCandidatesError, setLyricsCandidatesError] = React.useState('')
       const [lyricsPickBusy, setLyricsPickBusy] = React.useState(null)
       const lyricsSearchSeq = React.useRef(0)
+      const lyricVersionRef = React.useRef(new Map())
 
       const current = state.tracks.find(track => track.id === state.currentId) ?? null
       const lyrics = state.lyrics
@@ -3889,6 +3890,19 @@ html[data-platform='darwin'] .dsh-music-content {
         }
         setLyricOffset(next)
       }, [state.currentId])
+
+      React.useEffect(() => {
+        if (!current || !lyrics) return
+        const versionKey = `${lyrics.source ?? ''}:${lyrics.providerId ?? ''}`
+        if (versionKey === ':' || versionKey === '') return
+        const previous = lyricVersionRef.current.get(current.id)
+        lyricVersionRef.current.set(current.id, versionKey)
+        if (previous === undefined || previous === versionKey) return
+        // A different lyric version has its own timeline. Do not carry an old
+        // offset into it and make a correct lyric look misaligned.
+        try { localStorage.removeItem(`dsh-music:lyric-offset:${current.id}`) } catch { /* Ignore storage failures. */ }
+        setLyricOffset(0)
+      }, [lyrics, current])
 
       const closeLyricsPicker = () => {
         if (lyricsPickBusy !== null) return
