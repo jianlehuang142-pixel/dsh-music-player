@@ -19,7 +19,7 @@ import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { deriveTrackMeta } from './metadata.js'
-import { fetchLyrics } from './lyrics.js'
+import { fetchLyrics, searchLyricCandidates, fetchLyricsForCandidate } from './lyrics.js'
 
 /** The Host service this plugin needs before it can serve anything. */
 export const inject = ['webServer']
@@ -28,7 +28,7 @@ const ROUTE_PREFIX = '/dsh-music'
 const JSON_LIMIT = 1024 * 1024
 const MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 const SCAN_TTL_MS = 2000
-const LYRICS_RESOLVER_VERSION = 3
+const LYRICS_RESOLVER_VERSION = 4
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 const SUPPORTED = new Map([
@@ -46,6 +46,7 @@ const LIBRARY_DIR = (() => {
 const METADATA_DIR = path.join(LIBRARY_DIR, '.dsh-music')
 const METADATA_FILE = path.join(METADATA_DIR, 'metadata.json')
 const LYRICS_FILE = path.join(METADATA_DIR, 'lyrics.json')
+const LYRICS_OVERRIDES_FILE = path.join(METADATA_DIR, 'lyrics-overrides.json')
 const FILENAME_MIGRATION_MARKER = path.join(METADATA_DIR, 'filenames-v1.json')
 
 const BILI_DOMAINS = ['bilibili.com', 'b23.tv']
@@ -219,6 +220,40 @@ async function persistLyricsCache(all) {
   await rename(temporary, LYRICS_FILE)
 }
 
+async function readLyricsOverrides() {
+  try {
+    const parsed = JSON.parse(await readFile(LYRICS_OVERRIDES_FILE, 'utf8'))
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function persistLyricsOverrides(all) {
+  await mkdir(METADATA_DIR, { recursive: true })
+  const temporary = path.join(METADATA_DIR, `.lyrics-overrides-${randomUUID()}.tmp`)
+  await writeFile(temporary, JSON.stringify(all, null, 2), 'utf8')
+  await rename(temporary, LYRICS_OVERRIDES_FILE)
+}
+
+async function saveLyricsOverride(track, entry) {
+  await serializeWrite(async () => {
+    const all = await readLyricsOverrides()
+    all[track.id] = entry
+    await persistLyricsOverrides(all)
+  })
+}
+
+async function removeLyricsOverride(id) {
+  await serializeWrite(async () => {
+    const all = await readLyricsOverrides()
+    if (Object.prototype.hasOwnProperty.call(all, id)) {
+      delete all[id]
+      await persistLyricsOverrides(all)
+    }
+  })
+}
+
 function lyricsCacheUsable(entry, track) {
   if (entry === null || typeof entry !== 'object') return false
   if (entry.resolverVersion !== LYRICS_RESOLVER_VERSION) return false
@@ -233,6 +268,10 @@ const lyricsInFlight = new Map()
 
 /** Resolve (and cache) one track's lyrics, deduplicating concurrent requests. */
 async function resolveLyrics(track, force = false) {
+  const override = (await readLyricsOverrides())[track.id]
+  if (override !== null && typeof override === 'object') {
+    return { ...override, manual: true, cached: true }
+  }
   if (!force) {
     const cached = (await readLyricsCache())[track.id]
     if (lyricsCacheUsable(cached, track)) return { ...cached, cached: true }
@@ -253,15 +292,19 @@ async function resolveLyrics(track, force = false) {
     }
     const entry = {
       resolverVersion: LYRICS_RESOLVER_VERSION,
+      manual: false,
       title: track.title,
       artist: track.artist,
       source: result.source ?? 'none',
+      providerId: result.providerId ?? null,
       synced: result.synced === true,
       lines: Array.isArray(result.lines) ? result.lines : [],
       plain: typeof result.plain === 'string' ? result.plain : '',
       instrumental: result.instrumental === true,
       matchedTitle: result.matchedTitle ?? null,
       matchedArtist: result.matchedArtist ?? null,
+      matchedAlbum: result.matchedAlbum ?? null,
+      matchedDuration: Number.isFinite(result.matchedDuration) ? result.matchedDuration : null,
       error: result.error ?? null,
       fetchedAt: Date.now(),
     }
@@ -281,6 +324,50 @@ async function resolveLyrics(track, force = false) {
     if (lyricsInFlight.get(track.id) === promise) lyricsInFlight.delete(track.id)
   })
   return promise
+}
+
+/** Store a user-selected lyric version; it wins over all automatic matching. */
+async function selectLyricsCandidate(track, candidate) {
+  if (candidate === null || typeof candidate !== 'object') throw fail('invalid_request', 'missing candidate', 400)
+  let result
+  try {
+    result = await fetchLyricsForCandidate(track, candidate)
+  } catch (error) {
+    throw isApiError(error) ? error : fail('no_lyrics', messageOf(error), 404)
+  }
+  if (!result.synced && !result.plain && !result.instrumental) throw fail('no_lyrics', 'this version has no lyrics', 404)
+  const entry = {
+    resolverVersion: LYRICS_RESOLVER_VERSION,
+    manual: true,
+    title: track.title,
+    artist: track.artist,
+    source: result.source,
+    providerId: result.providerId,
+    synced: result.synced === true,
+    lines: Array.isArray(result.lines) ? result.lines : [],
+    plain: typeof result.plain === 'string' ? result.plain : '',
+    instrumental: result.instrumental === true,
+    matchedTitle: result.matchedTitle ?? null,
+    matchedArtist: result.matchedArtist ?? null,
+    matchedAlbum: result.matchedAlbum ?? null,
+    matchedDuration: Number.isFinite(result.matchedDuration) ? result.matchedDuration : null,
+    error: null,
+    fetchedAt: Date.now(),
+  }
+  await saveLyricsOverride(track, entry)
+  return entry
+}
+
+/** Forget a manual choice and make the next resolve run automatic matching. */
+async function resetLyricsSelection(track) {
+  await removeLyricsOverride(track.id)
+  await serializeWrite(async () => {
+    const all = await readLyricsCache()
+    if (Object.prototype.hasOwnProperty.call(all, track.id)) {
+      delete all[track.id]
+      await persistLyricsCache(all)
+    }
+  })
 }
 
 /** Warm the cache after an import/download without delaying the response. */
@@ -397,6 +484,11 @@ async function deleteTrackById(id) {
   } catch (error) {
     warning = warning === null ? `lyrics: ${messageOf(error)}` : `${warning}; lyrics: ${messageOf(error)}`
     console.warn(`[dsh-music] cannot clean lyrics after deleting ${track.rel}: ${messageOf(error)}`)
+  }
+  try {
+    await removeLyricsOverride(track.id)
+  } catch (error) {
+    warning = warning === null ? `lyrics override: ${messageOf(error)}` : `${warning}; lyrics override: ${messageOf(error)}`
   }
   lyricsInFlight.delete(track.id)
   invalidateScan()
@@ -1388,6 +1480,62 @@ async function route(req, res) {
     const id = url.searchParams.get('id')
     const result = await deleteTrackById(id)
     sendJson(res, 200, result)
+    return
+  }
+  if (pathname === `${ROUTE_PREFIX}/api/lyrics/candidates` && req.method === 'GET') {
+    const id = url.searchParams.get('id')
+    if (id === null || id === '') throw fail('invalid_request', 'missing track id', 400)
+    const { track } = await resolveTrack(id)
+    const candidates = await searchLyricCandidates(track, url.searchParams.get('q') ?? '')
+    const override = (await readLyricsOverrides())[track.id]
+    const automatic = (await readLyricsCache())[track.id]
+    sendJson(res, 200, {
+      id: track.id,
+      audioDuration: track.durationSec,
+      current: override !== null && typeof override === 'object'
+        ? {
+          source: override.source,
+          providerId: override.providerId,
+          manual: true,
+          matchedTitle: override.matchedTitle,
+          matchedArtist: override.matchedArtist,
+        }
+        : automatic !== null && typeof automatic === 'object'
+          ? {
+            source: automatic.source,
+            providerId: automatic.providerId,
+            manual: false,
+            matchedTitle: automatic.matchedTitle,
+            matchedArtist: automatic.matchedArtist,
+          }
+          : null,
+      candidates,
+    })
+    return
+  }
+  if (pathname === `${ROUTE_PREFIX}/api/lyrics/select` && req.method === 'POST') {
+    const body = await readJson(req)
+    const id = typeof body?.id === 'string' ? body.id : ''
+    if (id === '') throw fail('invalid_request', 'missing track id', 400)
+    const { track } = await resolveTrack(id)
+    const entry = await selectLyricsCandidate(track, {
+      source: body?.source,
+      providerId: body?.providerId,
+      title: body?.title,
+      artist: body?.artist,
+      album: body?.album,
+      duration: body?.duration,
+    })
+    sendJson(res, 200, { id: track.id, ...entry })
+    return
+  }
+  if (pathname === `${ROUTE_PREFIX}/api/lyrics/reset` && req.method === 'POST') {
+    const body = await readJson(req)
+    const id = typeof body?.id === 'string' ? body.id : ''
+    if (id === '') throw fail('invalid_request', 'missing track id', 400)
+    const { track } = await resolveTrack(id)
+    await resetLyricsSelection(track)
+    sendJson(res, 200, { ok: true, id: track.id })
     return
   }
   if (pathname === `${ROUTE_PREFIX}/api/lyrics` && req.method === 'GET') {

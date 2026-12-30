@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-music-player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Music player panel for DSH with sequential, shuffle, and repeat-one modes, local import, and Bilibili audio extraction.",

@@ -75,6 +75,30 @@ window.__ModuleLoader__.load({
       lyricsLater: '延后 0.5s',
       lyricsOffsetReset: '复位',
       lyricsOffsetHint: '歌词偏慢时点“提前”，偏快时点“延后”。',
+      lyricsPick: '歌词不对？换一个',
+      lyricsPickerTitle: '选择歌词版本',
+      lyricsPickerHint: '当前音频时长：{duration}',
+      lyricsSearchPlaceholder: '输入歌名和歌手搜索，例如：我的麦克风 潘玮柏',
+      lyricsSearch: '搜索',
+      lyricsCandidateAudio: '本机音频：{duration}',
+      lyricsCandidateDuration: '候选时长：{duration}',
+      lyricsCandidateDiff: '相差 {diff} 秒',
+      lyricsCandidateNear: '时长接近',
+      lyricsCandidateCurrent: '当前使用',
+      lyricsCandidateSynced: '有时间轴',
+      lyricsCandidateUnsynced: '无时间轴',
+      lyricsCandidateUnknown: '时间轴待确认',
+      lyricsCandidateEmpty: '没有找到匹配的歌词版本，请换个关键词试试。',
+      lyricsCandidateError: '搜索歌词失败',
+      lyricsCandidateLoading: '正在搜索歌词…',
+      lyricsPickerNote: '优先选择时长接近的版本；如果滚动整体差一点，可在歌词页底部用“提前/延后”微调。',
+      lyricsSwitched: '已切换歌词版本，可播放确认滚动是否对齐',
+      lyricsResetAuto: '恢复自动匹配',
+      lyricsResetAutoDone: '已恢复自动匹配歌词',
+      lyricsResetError: '恢复自动匹配失败',
+      lyricsMatched: '匹配：{artist} - {title}',
+      lyricsManual: '手动选择',
+      lyricsSelectedUnsynced: '这个版本没有时间轴，只能显示文本歌词。',
       crashTitle: '播放器界面出错了',
       crashText: '界面遇到了一个错误。可以先重新加载播放器；如果仍然出错，请关闭面板后重新打开。',
       crashRetry: '重新加载播放器',
@@ -198,6 +222,30 @@ window.__ModuleLoader__.load({
       lyricsLater: 'Later 0.5s',
       lyricsOffsetReset: 'Reset',
       lyricsOffsetHint: 'Use “Earlier” when lyrics lag; “Later” when they run ahead.',
+      lyricsPick: 'Wrong lyrics? Pick another',
+      lyricsPickerTitle: 'Choose lyric version',
+      lyricsPickerHint: 'Local audio duration: {duration}',
+      lyricsSearchPlaceholder: 'Search by song and artist, e.g. My Microphone Pan Will',
+      lyricsSearch: 'Search',
+      lyricsCandidateAudio: 'Local audio: {duration}',
+      lyricsCandidateDuration: 'Candidate duration: {duration}',
+      lyricsCandidateDiff: '{diff}s difference',
+      lyricsCandidateNear: 'Close duration',
+      lyricsCandidateCurrent: 'In use',
+      lyricsCandidateSynced: 'Timed',
+      lyricsCandidateUnsynced: 'No timeline',
+      lyricsCandidateUnknown: 'Timeline unknown',
+      lyricsCandidateEmpty: 'No matching lyric versions found. Try another search.',
+      lyricsCandidateError: 'Could not search lyrics',
+      lyricsCandidateLoading: 'Searching lyrics…',
+      lyricsPickerNote: 'Prefer a version with a close duration. If scrolling is slightly off, use Earlier/Later at the bottom of the lyric view.',
+      lyricsSwitched: 'Lyric version switched. Play to confirm the timing.',
+      lyricsResetAuto: 'Restore automatic match',
+      lyricsResetAutoDone: 'Automatic lyric matching restored',
+      lyricsResetError: 'Could not restore automatic matching',
+      lyricsMatched: 'Matched: {artist} - {title}',
+      lyricsManual: 'Manual choice',
+      lyricsSelectedUnsynced: 'This version has no timeline; text lyrics are shown.',
       crashTitle: 'The player UI hit an error',
       crashText: 'Try reloading the player. If the problem persists, close this panel and open it again.',
       crashRetry: 'Reload player',
@@ -1214,6 +1262,175 @@ html[data-platform='darwin'] .dsh-music-content {
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
+.dsh-music-lyrics-head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.dsh-music-lyrics-pick-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.dsh-music-lyrics-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--dsw-alias-bg-mask-1);
+}
+.dsh-music-lyrics-picker {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: min(84vh, 760px);
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-music-lyrics-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+.dsh-music-lyrics-picker-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.dsh-music-lyrics-picker-sub {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+.dsh-music-lyrics-picker-track {
+  margin: 3px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.dsh-music-lyrics-picker-search {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 12px 20px 6px;
+}
+.dsh-music-lyrics-picker-search .dsh-music-input {
+  flex: 1;
+  min-width: 0;
+}
+.dsh-music-lyrics-picker-note {
+  flex: none;
+  margin: 0 20px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+.dsh-music-lyrics-picker-error {
+  flex: none;
+  margin: 0 20px 8px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+}
+.dsh-music-lyrics-picker-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 180px;
+  padding: 28px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+.dsh-music-lyric-candidate-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 4px 12px 12px;
+  overflow: auto;
+}
+.dsh-music-lyric-candidate {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .dsh-music-lyric-candidate:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.dsh-music-lyric-candidate:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.dsh-music-lyric-candidate:disabled { cursor: wait; opacity: 0.65; }
+.dsh-music-lyric-candidate-active {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+.dsh-music-lyric-candidate-main { min-width: 0; }
+.dsh-music-lyric-candidate-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dsh-music-lyric-candidate-badge {
+  flex: none;
+  padding: 1px 6px;
+  border: 0.5px solid var(--dsw-alias-state-business-primary);
+  border-radius: 999px;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 10px;
+  font-weight: 400;
+}
+.dsh-music-lyric-candidate-artist {
+  margin-top: 3px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.dsh-music-lyric-candidate-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+}
+.dsh-music-lyric-candidate-source { color: var(--dsw-alias-state-business-primary); }
+.dsh-music-lyric-candidate-near { color: var(--dsw-alias-state-success-primary); }
+.dsh-music-lyric-candidate-far { color: var(--dsw-alias-label-secondary); }
+.dsh-music-lyric-candidate-sync.is-missing { color: var(--dsw-alias-state-error-primary); }
+.dsh-music-lyrics-picker-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 10px 20px 14px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
 @media (prefers-reduced-motion: reduce) {
   .dsh-music-spinner { animation: none; }
   .dsh-music-track-playing .dsh-music-eq-bar { animation: none; }
@@ -1644,6 +1861,12 @@ html[data-platform='darwin'] .dsh-music-content {
   .dsh-music-lyrics-head { padding: 16px 16px 12px; }
   .dsh-music-lyric-line { padding: 7px 16px; font-size: 15px; }
   .dsh-music-lyrics-tools { padding: 8px 10px; }
+  .dsh-music-lyrics-picker-overlay { padding: 12px; }
+  .dsh-music-lyrics-picker { max-height: calc(100dvh - 24px); }
+  .dsh-music-lyrics-picker-head { padding: 14px 14px 8px; }
+  .dsh-music-lyrics-picker-search { padding: 10px 14px 6px; }
+  .dsh-music-lyrics-picker-note,
+  .dsh-music-lyrics-picker-error { margin-left: 14px; margin-right: 14px; }
   .dsh-music-theme-overlay { padding: 12px; }
   .dsh-music-theme-panel { padding: 16px; }
   .dsh-music-theme-grid { grid-template-columns: 1fr; }
@@ -1861,6 +2084,7 @@ html[data-platform='darwin'] .dsh-music-content {
         file_too_large: 'errFileTooLarge',
         track_missing: 'errTrackMissing',
         delete_failed: 'deleteFailed',
+        no_lyrics: 'lyricsNotFound',
         library_unavailable: 'errLibraryUnavailable',
         open_failed: 'errOpenFailed',
         write_failed: 'errWriteFailed',
@@ -2468,6 +2692,45 @@ html[data-platform='darwin'] .dsh-music-content {
         }
       }
 
+      async function fetchLyricCandidates(id, query = '') {
+        if (disposed) throw { code: 'network' }
+        return request(
+          `/api/lyrics/candidates?id=${encodeURIComponent(id)}&q=${encodeURIComponent(query)}`,
+          {},
+          45_000,
+        )
+      }
+
+      async function selectLyricVersion(id, candidate) {
+        if (disposed) throw { code: 'network' }
+        const data = await request('/api/lyrics/select', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            id,
+            source: candidate.source,
+            providerId: candidate.providerId,
+            title: candidate.title,
+            artist: candidate.artist,
+            album: candidate.album,
+            duration: candidate.duration,
+          }),
+        }, 45_000)
+        lyricsCache.delete(id)
+        return data
+      }
+
+      async function resetLyricVersion(id) {
+        if (disposed) throw { code: 'network' }
+        const data = await request('/api/lyrics/reset', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id }),
+        }, 45_000)
+        lyricsCache.delete(id)
+        return data
+      }
+
       function lyricsViewState(entry) {
         const softMissing = entry?.error === 'not-found' || entry?.error === 'no-title'
         return {
@@ -2621,6 +2884,9 @@ html[data-platform='darwin'] .dsh-music-content {
         openFolder,
         updateMetadata,
         deleteTrack,
+        fetchLyricCandidates,
+        selectLyricVersion,
+        resetLyricVersion,
         loadLyrics,
         select,
         toggle,
@@ -2637,6 +2903,7 @@ html[data-platform='darwin'] .dsh-music-content {
         hideTheme,
         restoreThemes,
         clearIssues,
+        notify,
         dispose,
       }
     }
@@ -3537,6 +3804,13 @@ html[data-platform='darwin'] .dsh-music-content {
       const [lyricIndex, setLyricIndex] = React.useState(-1)
       const [lyricOffset, setLyricOffset] = React.useState(0)
       const [themeOpen, setThemeOpen] = React.useState(false)
+      const [lyricsPickerOpen, setLyricsPickerOpen] = React.useState(false)
+      const [lyricsQuery, setLyricsQuery] = React.useState('')
+      const [lyricsCandidates, setLyricsCandidates] = React.useState([])
+      const [lyricsCandidatesStatus, setLyricsCandidatesStatus] = React.useState('idle')
+      const [lyricsCandidatesError, setLyricsCandidatesError] = React.useState('')
+      const [lyricsPickBusy, setLyricsPickBusy] = React.useState(null)
+      const lyricsSearchSeq = React.useRef(0)
 
       const current = state.tracks.find(track => track.id === state.currentId) ?? null
       const lyrics = state.lyrics
@@ -3616,12 +3890,86 @@ html[data-platform='darwin'] .dsh-music-content {
         setLyricOffset(next)
       }, [state.currentId])
 
+      const closeLyricsPicker = () => {
+        if (lyricsPickBusy !== null) return
+        lyricsSearchSeq.current += 1
+        setLyricsPickerOpen(false)
+        setLyricsCandidatesError('')
+      }
+
+      const loadLyricCandidates = async (query, id) => {
+        if (!id) return
+        const seq = ++lyricsSearchSeq.current
+        setLyricsCandidatesStatus('loading')
+        setLyricsCandidatesError('')
+        try {
+          const data = await player.fetchLyricCandidates(id, query)
+          if (seq !== lyricsSearchSeq.current) return
+          setLyricsCandidates(Array.isArray(data.candidates) ? data.candidates : [])
+          setLyricsCandidatesStatus('ready')
+        } catch (error) {
+          if (seq !== lyricsSearchSeq.current) return
+          setLyricsCandidates([])
+          setLyricsCandidatesStatus('error')
+          setLyricsCandidatesError(errorText(tr, error) || tr('lyricsCandidateError'))
+        }
+      }
+
+      const openLyricsPicker = () => {
+        if (!current) return
+        const query = [current.title, current.artist].filter(Boolean).join(' ').trim()
+        setLyricsQuery(query)
+        setLyricsCandidates([])
+        setLyricsCandidatesError('')
+        setLyricsPickerOpen(true)
+        void loadLyricCandidates(query, current.id)
+      }
+
+      const selectLyricCandidate = async candidate => {
+        if (!current || lyricsPickBusy !== null) return
+        const id = current.id
+        const key = `${candidate.source}:${candidate.providerId}`
+        setLyricsPickBusy(key)
+        setLyricsCandidatesError('')
+        try {
+          await player.selectLyricVersion(id, candidate)
+          try { localStorage.removeItem(`dsh-music:lyric-offset:${id}`) } catch { /* Ignore storage failures. */ }
+          setLyricOffset(0)
+          setLyricsPickerOpen(false)
+          await player.loadLyrics(id, true)
+          player.notify('ok', tr('lyricsSwitched'))
+        } catch (error) {
+          setLyricsCandidatesError(errorText(tr, error) || tr('lyricsCandidateError'))
+        } finally {
+          setLyricsPickBusy(null)
+        }
+      }
+
+      const resetLyricsAuto = async () => {
+        if (!current || lyricsPickBusy !== null) return
+        const id = current.id
+        setLyricsPickBusy('reset')
+        setLyricsCandidatesError('')
+        try {
+          await player.resetLyricVersion(id)
+          try { localStorage.removeItem(`dsh-music:lyric-offset:${id}`) } catch { /* Ignore storage failures. */ }
+          setLyricOffset(0)
+          setLyricsPickerOpen(false)
+          await player.loadLyrics(id, true)
+          player.notify('ok', tr('lyricsResetAutoDone'))
+        } catch (error) {
+          setLyricsCandidatesError(errorText(tr, error) || tr('lyricsResetError'))
+        } finally {
+          setLyricsPickBusy(null)
+        }
+      }
+
       React.useEffect(() => {
         void player.refreshLibrary()
       }, [player])
 
       React.useEffect(() => {
-        if (menu === null && editor === null && !lyricsOpen && !themeOpen && deleteTarget === null) return
+        if (menu === null && editor === null && !lyricsOpen && !themeOpen && deleteTarget === null && !lyricsPickerOpen) return
         const onKey = event => {
           if (event.key !== 'Escape') return
           if (editor !== null) {
@@ -3630,6 +3978,8 @@ html[data-platform='darwin'] .dsh-music-content {
             if (!deleting) setDeleteTarget(null)
           } else if (menu !== null) {
             setMenu(null)
+          } else if (lyricsPickerOpen) {
+            if (lyricsPickBusy === null) setLyricsPickerOpen(false)
           } else if (themeOpen) {
             setThemeOpen(false)
           } else {
@@ -3638,11 +3988,20 @@ html[data-platform='darwin'] .dsh-music-content {
         }
         window.addEventListener('keydown', onKey)
         return () => { window.removeEventListener('keydown', onKey) }
-      }, [menu, editor, saving, lyricsOpen, themeOpen, deleteTarget, deleting])
+      }, [menu, editor, saving, lyricsOpen, themeOpen, deleteTarget, deleting, lyricsPickerOpen, lyricsPickBusy])
 
       React.useEffect(() => {
         scrubRef.current = null
         setScrub(null)
+      }, [state.currentId])
+
+      React.useEffect(() => {
+        lyricsSearchSeq.current += 1
+        setLyricsPickerOpen(false)
+        setLyricsCandidates([])
+        setLyricsCandidatesStatus('idle')
+        setLyricsCandidatesError('')
+        setLyricsPickBusy(null)
       }, [state.currentId])
 
       React.useEffect(() => {
@@ -4001,6 +4360,15 @@ html[data-platform='darwin'] .dsh-music-content {
       const renderLyricsView = () => {
         if (!lyricsOpen) return null
         const source = lyrics?.source === 'qq' ? 'QQ音乐' : lyrics?.source === 'lrclib' ? 'LRCLIB' : ''
+        const matchedArtist = typeof lyrics?.matchedArtist === 'string' ? lyrics.matchedArtist.trim() : ''
+        const matchedTitle = typeof lyrics?.matchedTitle === 'string' ? lyrics.matchedTitle.trim() : ''
+        const subline = [
+          source !== '' ? tr('lyricsSource', { source }) : tr('lyricsNoSource'),
+          matchedTitle !== '' || matchedArtist !== ''
+            ? tr('lyricsMatched', { artist: matchedArtist, title: matchedTitle })
+            : '',
+          lyrics?.manual === true ? tr('lyricsManual') : '',
+        ].filter(Boolean).join(' · ')
         const retryButton = h('button', {
           type: 'button',
           className: 'dsh-music-btn',
@@ -4077,18 +4445,148 @@ html[data-platform='darwin'] .dsh-music-content {
         h('div', { className: 'dsh-music-lyrics-head' },
           h('div', { className: 'dsh-music-lyrics-heading' },
             h('div', { className: 'dsh-music-lyrics-title' }, current ? trackTitle(current) : tr('title')),
-            h('div', { className: 'dsh-music-lyrics-sub' },
-              source !== '' ? tr('lyricsSource', { source }) : tr('lyricsNoSource'))),
+            h('div', { className: 'dsh-music-lyrics-sub' }, subline)),
+          h('div', { className: 'dsh-music-lyrics-head-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-music-btn dsh-music-lyrics-pick-btn',
+              disabled: current === null,
+              onClick: openLyricsPicker,
+            }, tr('lyricsPick')),
+            h('button', {
+              type: 'button',
+              className: 'dsh-music-icon-btn',
+              autoFocus: true,
+              title: tr('lyricsClose'),
+              'aria-label': tr('lyricsClose'),
+              onClick: () => { setLyricsOpen(false) },
+            }, h(IconClose, { size: 16 })))),
+        content,
+        offsetTools))
+      }
+
+      const renderLyricsPicker = () => {
+        if (!lyricsPickerOpen || current === null) return null
+        const audioDuration = Number.isFinite(current.durationSec) && current.durationSec > 0
+          ? current.durationSec
+          : state.duration
+        const currentKey = state.lyrics && state.lyrics.providerId
+          ? `${state.lyrics.source}:${state.lyrics.providerId}`
+          : null
+        const currentManual = state.lyrics?.manual === true
+        let body = null
+        if (lyricsCandidatesStatus === 'loading') {
+          body = h('div', { className: 'dsh-music-lyrics-picker-state' },
+            h(Spinner), h('span', null, tr('lyricsCandidateLoading')))
+        } else if (lyricsCandidatesStatus === 'error') {
+          body = h('div', { className: 'dsh-music-lyrics-picker-state' },
+            h('p', null, lyricsCandidatesError || tr('lyricsCandidateError')))
+        } else if (lyricsCandidates.length === 0) {
+          body = h('div', { className: 'dsh-music-lyrics-picker-state' },
+            h('p', null, tr('lyricsCandidateEmpty')))
+        } else {
+          body = h('div', { className: 'dsh-music-lyric-candidate-list' },
+            lyricsCandidates.map(candidate => {
+              const key = `${candidate.source}:${candidate.providerId}`
+              const active = currentKey !== null && key === currentKey
+              const sourceLabel = candidate.source === 'qq' ? 'QQ音乐' : candidate.source === 'lrclib' ? 'LRCLIB' : String(candidate.source)
+              const duration = Number(candidate.duration) || 0
+              const delta = audioDuration > 0 && duration > 0 ? Math.abs(duration - audioDuration) : null
+              const near = delta !== null && delta <= 2
+              const syncedLabel = candidate.synced === true
+                ? tr('lyricsCandidateSynced')
+                : candidate.synced === false
+                  ? tr('lyricsCandidateUnsynced')
+                  : tr('lyricsCandidateUnknown')
+              return h('button', {
+                key,
+                type: 'button',
+                className: `dsh-music-lyric-candidate${active ? ' dsh-music-lyric-candidate-active' : ''}`,
+                disabled: lyricsPickBusy !== null,
+                onClick: () => { void selectLyricCandidate(candidate) },
+              },
+              h('div', { className: 'dsh-music-lyric-candidate-main' },
+                h('div', { className: 'dsh-music-lyric-candidate-title' },
+                  candidate.title,
+                  active ? h('span', { className: 'dsh-music-lyric-candidate-badge' }, tr('lyricsCandidateCurrent')) : null),
+                h('div', { className: 'dsh-music-lyric-candidate-artist' },
+                  [candidate.artist, candidate.album].filter(Boolean).join(' · '))),
+              h('div', { className: 'dsh-music-lyric-candidate-meta' },
+                h('span', { className: 'dsh-music-lyric-candidate-source' }, sourceLabel),
+                h('span', null, duration > 0 ? formatTime(duration) : '—'),
+                delta !== null
+                  ? h('span', { className: near ? 'dsh-music-lyric-candidate-near' : 'dsh-music-lyric-candidate-far' },
+                    near ? tr('lyricsCandidateNear') : tr('lyricsCandidateDiff', { diff: delta.toFixed(1) }))
+                  : null,
+                h('span', { className: `dsh-music-lyric-candidate-sync${candidate.synced === false ? ' is-missing' : ''}` }, syncedLabel),
+                lyricsPickBusy === key ? h(Spinner) : null))
+            }))
+        }
+        const errorBanner = lyricsCandidatesStatus !== 'error' && lyricsCandidatesError !== ''
+          ? h('p', { className: 'dsh-music-lyrics-picker-error', role: 'alert' }, lyricsCandidatesError)
+          : null
+        return h('div', {
+          className: 'dsh-music-lyrics-picker-overlay',
+          onPointerDown: event => {
+            if (event.target === event.currentTarget && lyricsPickBusy === null) {
+              lyricsSearchSeq.current += 1
+              setLyricsPickerOpen(false)
+            }
+          },
+        },
+        h('div', {
+          className: 'dsh-music-lyrics-picker',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': tr('lyricsPickerTitle'),
+        },
+        h('div', { className: 'dsh-music-lyrics-picker-head' },
+          h('div', null,
+            h('h2', { className: 'dsh-music-lyrics-picker-title' }, tr('lyricsPickerTitle')),
+            h('p', { className: 'dsh-music-lyrics-picker-sub' },
+              tr('lyricsPickerHint', { duration: audioDuration > 0 ? formatTime(audioDuration) : '—' })),
+            h('p', { className: 'dsh-music-lyrics-picker-track' }, trackTitle(current))),
           h('button', {
             type: 'button',
             className: 'dsh-music-icon-btn',
-            autoFocus: true,
-            title: tr('lyricsClose'),
-            'aria-label': tr('lyricsClose'),
-            onClick: () => { setLyricsOpen(false) },
+            title: tr('dismiss'),
+            'aria-label': tr('dismiss'),
+            disabled: lyricsPickBusy !== null,
+            onClick: closeLyricsPicker,
           }, h(IconClose, { size: 16 }))),
-        content,
-        offsetTools))
+        h('form', {
+          className: 'dsh-music-lyrics-picker-search',
+          onSubmit: event => {
+            event.preventDefault()
+            if (lyricsPickBusy !== null) return
+            void loadLyricCandidates(lyricsQuery, current.id)
+          },
+        },
+        h('input', {
+          className: 'dsh-music-input',
+          value: lyricsQuery,
+          autoFocus: true,
+          placeholder: tr('lyricsSearchPlaceholder'),
+          disabled: lyricsPickBusy !== null,
+          onChange: event => { setLyricsQuery(event.target.value) },
+        }),
+        h('button', {
+          type: 'submit',
+          className: 'dsh-music-btn',
+          disabled: lyricsPickBusy !== null || lyricsQuery.trim() === '',
+        }, tr('lyricsSearch'))),
+        h('p', { className: 'dsh-music-lyrics-picker-note' }, tr('lyricsPickerNote')),
+        errorBanner,
+        body,
+        currentManual
+          ? h('div', { className: 'dsh-music-lyrics-picker-foot' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-music-btn',
+              disabled: lyricsPickBusy !== null,
+              onClick: () => { void resetLyricsAuto() },
+            }, tr('lyricsResetAuto')))
+          : null))
       }
 
       const renderThemePicker = () => {
@@ -4359,6 +4857,7 @@ html[data-platform='darwin'] .dsh-music-content {
         renderEditDialog(),
         renderDeleteDialog(),
         renderLyricsView(),
+        renderLyricsPicker(),
         renderThemePicker(),
         state.notice
           ? h('div', {

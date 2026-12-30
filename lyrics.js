@@ -50,6 +50,15 @@ function similarity(left, right) {
   return (2 * common) / (a.size + b.size || 1)
 }
 
+/** Auto-matching must never choose another song merely because the artist matches. */
+function titleRelevant(candidateTitle, queryTitle) {
+  const title = normalize(candidateTitle)
+  const wanted = normalize(queryTitle)
+  if (title === '' || wanted === '') return false
+  if (title === wanted || title.includes(wanted) || wanted.includes(title)) return true
+  return similarity(title, wanted) >= 0.35
+}
+
 const LANGUAGE_TOKENS = [
   ['cantonese', /粤语|粵語|cantonese/i],
   ['mandarin', /国语|國語|普通话|普通話|mandarin/i],
@@ -213,6 +222,45 @@ async function requestJson(url, headers) {
   }
 }
 
+async function searchQQSmartbox(keyword) {
+  try {
+    const data = await requestJson(
+      `https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=${encodeURIComponent(keyword)}&format=json`,
+      { referer: 'https://y.qq.com/' },
+    )
+    const items = data?.data?.song?.itemlist
+    if (!Array.isArray(items) || items.length === 0) return []
+    const details = await Promise.all(items.slice(0, 6).map(async (item) => {
+      try {
+        const detail = await requestJson(
+          `https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg?songmid=${encodeURIComponent(item.mid)}&format=json`,
+          { referer: 'https://y.qq.com/' },
+        )
+        const song = detail?.data?.[0]
+        if (!song) return null
+        return {
+          songname: song.name ?? item.name,
+          songmid: item.mid,
+          interval: Number(song.interval) || 0,
+          singer: Array.isArray(song.singer) ? song.singer : [{ name: item.singer }],
+          albumname: song.album?.name ?? '',
+        }
+      } catch {
+        return {
+          songname: item.name,
+          songmid: item.mid,
+          interval: 0,
+          singer: [{ name: item.singer }],
+          albumname: '',
+        }
+      }
+    }))
+    return details.filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
 async function searchQQCatalog(keyword) {
   const query = encodeURIComponent(keyword)
   const endpoints = [
@@ -228,7 +276,31 @@ async function searchQQCatalog(keyword) {
       /* Try the next QQ search endpoint. */
     }
   }
-  return []
+  const smartbox = await searchQQSmartbox(keyword)
+  if (smartbox.length > 0) return smartbox
+  // Smartbox often has no entry for a decorated query such as
+  // "甲乙丙丁 (粤语版) 李佳薇"; retry with the base title, then let the
+  // candidate scorer apply the language/version preference again.
+  const simplified = keyword
+    .replace(/[（(][^）)]*[）)]/g, ' ')
+    .replace(/(粤语版|粤语|粵語|国语版|国语|國語|普通话|普通話|live|现场|現場|伴奏|remix|dj|纯音乐|純音樂|片段|合唱版|合唱|翻唱)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return simplified !== '' && simplified !== keyword
+    ? searchQQSmartbox(simplified)
+    : []
+}
+
+async function fetchQQSongLyric(mid, filterQuery) {
+  const lyricData = await requestJson(
+    `https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${encodeURIComponent(mid)}&format=json&nobase64=1`,
+    { referer: 'https://y.qq.com/portal/player.html' },
+  )
+  const raw = lyricData?.lyric
+  if (typeof raw !== 'string' || raw.trim() === '') return null
+  const parsed = filterLyrics(parseLrc(decodeEntities(raw)), filterQuery)
+  if (parsed.lines.length === 0 && parsed.plain === '') return null
+  return { synced: parsed.synced, lines: parsed.lines, plain: parsed.plain }
 }
 
 async function searchQQ(query) {
@@ -236,7 +308,7 @@ async function searchQQ(query) {
   if (keyword === '') return null
   const list = await searchQQCatalog(keyword)
   if (list.length === 0) return null
-  let best = null
+  const ranked = []
   for (const song of list) {
     const candidate = {
       title: song.songname ?? '',
@@ -246,29 +318,33 @@ async function searchQQ(query) {
       mid: song.songmid,
     }
     if (!candidate.mid) continue
+    if (!titleRelevant(candidate.title, query.title)) continue
     if (query.duration > 0 && candidate.duration > 0
       && Math.abs(candidate.duration - query.duration) > 25) continue
-    const score = scoreCandidate(candidate, query)
-    if (best === null || score > best.score) best = { ...candidate, score }
+    ranked.push({ ...candidate, score: scoreCandidate(candidate, query) })
   }
-  if (best === null || best.score < 45) return null
-  const lyricData = await requestJson(
-    `https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=${encodeURIComponent(best.mid)}&format=json&nobase64=1`,
-    { referer: 'https://y.qq.com/portal/player.html' },
-  )
-  const raw = lyricData?.lyric
-  if (typeof raw !== 'string' || raw.trim() === '') return null
-  const parsed = filterLyrics(parseLrc(decodeEntities(raw)), query)
-  if (parsed.lines.length === 0 && parsed.plain === '') return null
-  return {
-    source: 'qq',
-    synced: parsed.synced,
-    lines: parsed.lines,
-    plain: parsed.plain,
-    matchedTitle: best.title,
-    matchedArtist: best.artist,
-    score: best.score,
+  ranked.sort((left, right) => right.score - left.score)
+  for (const candidate of ranked.slice(0, 4)) {
+    if (candidate.score < 45) continue
+    const parsed = await fetchQQSongLyric(candidate.mid, {
+      title: candidate.title,
+      artist: candidate.artist,
+    })
+    if (parsed === null) continue
+    return {
+      source: 'qq',
+      providerId: candidate.mid,
+      synced: parsed.synced,
+      lines: parsed.lines,
+      plain: parsed.plain,
+      matchedTitle: candidate.title,
+      matchedArtist: candidate.artist,
+      matchedAlbum: candidate.album,
+      matchedDuration: candidate.duration,
+      score: candidate.score,
+    }
   }
+  return null
 }
 
 async function searchLrclib(query) {
@@ -282,6 +358,7 @@ async function searchLrclib(query) {
   let best = null
   for (const record of data) {
     const candidate = {
+      providerId: record.id,
       title: record.trackName ?? '',
       artist: record.artistName ?? '',
       album: record.albumName ?? '',
@@ -290,7 +367,8 @@ async function searchLrclib(query) {
       syncedText: record.syncedLyrics,
       plainText: record.plainLyrics,
     }
-    if (!candidate.title) continue
+    if (!candidate.title || candidate.providerId === undefined || candidate.providerId === null) continue
+    if (!titleRelevant(candidate.title, query.title)) continue
     if (query.duration > 0 && candidate.duration > 0
       && Math.abs(candidate.duration - query.duration) > 25) continue
     const score = scoreCandidate(candidate, query)
@@ -303,12 +381,15 @@ async function searchLrclib(query) {
   if (parsed.lines.length === 0 && parsed.plain === '' && !best.instrumental) return null
   return {
     source: 'lrclib',
+    providerId: String(best.providerId),
     synced: parsed.synced,
     lines: parsed.lines,
     plain: parsed.plain,
     instrumental: best.instrumental === true,
     matchedTitle: best.title,
     matchedArtist: best.artist,
+    matchedAlbum: best.album,
+    matchedDuration: best.duration,
     score: best.score,
   }
 }
@@ -348,4 +429,156 @@ export async function fetchLyrics(track) {
   }
   if (best === null) return { source: 'none', synced: false, lines: [], plain: '', error: 'not-found' }
   return best
+}
+
+/**
+ * Search QQ Music and LRCLIB for selectable versions of a song. Unlike the
+ * automatic resolver, this list is intentionally allowed to contain titles
+ * that do not match: the user is choosing a version by hand.
+ */
+export async function searchLyricCandidates(track, queryText = '') {
+  const title = String(track?.title ?? '').trim()
+  const artist = String(track?.artist ?? '').trim()
+  const duration = Number(track?.durationSec) || 0
+  const keyword = String(queryText ?? '').trim() || [title, artist].filter(Boolean).join(' ').trim()
+  if (keyword === '') return []
+  let queryTitle = keyword
+  let queryArtist = ''
+  if (artist !== '' && keyword.toLowerCase().endsWith(artist.toLowerCase())) {
+    const prefix = keyword.slice(0, keyword.length - artist.length).trim()
+    if (prefix !== '') {
+      queryTitle = prefix
+      queryArtist = artist
+    }
+  }
+  const query = { title: queryTitle, artist: queryArtist, duration }
+  const candidates = []
+  const seen = new Set()
+
+  try {
+    const list = await searchQQCatalog(keyword)
+    for (const song of list) {
+      const candidate = {
+        source: 'qq',
+        providerId: String(song.songmid ?? ''),
+        title: song.songname ?? '',
+        artist: Array.isArray(song.singer) ? song.singer.map(singer => singer.name).filter(Boolean).join(' / ') : '',
+        album: song.albumname ?? '',
+        duration: Number(song.interval) || 0,
+        synced: null,
+        instrumental: false,
+      }
+      if (candidate.providerId === '' || candidate.title === '') continue
+      const key = `${candidate.source}:${candidate.providerId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      candidates.push({ ...candidate, score: scoreCandidate(candidate, query) })
+    }
+  } catch {
+    /* Keep LRCLIB candidates if QQ search is unavailable. */
+  }
+
+  try {
+    const data = await requestJson(
+      `https://lrclib.net/api/search?q=${encodeURIComponent(keyword)}`,
+      { 'lrclib-client': 'dsh-music-player/1.0' },
+    )
+    for (const record of Array.isArray(data) ? data : []) {
+      const candidate = {
+        source: 'lrclib',
+        providerId: String(record.id ?? ''),
+        title: record.trackName ?? '',
+        artist: record.artistName ?? '',
+        album: record.albumName ?? '',
+        duration: Number(record.duration) || 0,
+        synced: Boolean(record.syncedLyrics || record.plainLyrics),
+        instrumental: record.instrumental === true,
+      }
+      if (candidate.providerId === '' || candidate.title === '') continue
+      const key = `${candidate.source}:${candidate.providerId}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      candidates.push({ ...candidate, score: scoreCandidate(candidate, query) })
+    }
+  } catch {
+    /* Return QQ candidates if LRCLIB search is unavailable. */
+  }
+
+  candidates.sort((left, right) => {
+    if (right.score !== left.score) return right.score - left.score
+    const leftDiff = duration > 0 && left.duration > 0 ? Math.abs(left.duration - duration) : Number.POSITIVE_INFINITY
+    const rightDiff = duration > 0 && right.duration > 0 ? Math.abs(right.duration - duration) : Number.POSITIVE_INFINITY
+    return leftDiff - rightDiff
+  })
+  // Hide same-artist but unrelated songs unless the search produced no
+  // title-related result at all (for example when the user searches by artist).
+  const relevant = candidates.filter(candidate => titleRelevant(candidate.title, queryTitle))
+  const visible = relevant.length > 0 ? relevant : candidates
+  return visible.slice(0, 30).map((candidate) => ({
+    source: candidate.source,
+    providerId: candidate.providerId,
+    title: candidate.title,
+    artist: candidate.artist,
+    album: candidate.album,
+    duration: candidate.duration,
+    synced: candidate.synced,
+    instrumental: candidate.instrumental,
+  }))
+}
+
+/** Fetch the exact lyric for a candidate selected in the plugin UI. */
+export async function fetchLyricsForCandidate(track, candidate) {
+  const source = String(candidate?.source ?? '')
+  const providerId = String(candidate?.providerId ?? '')
+  if (providerId === '') throw new Error('missing candidate id')
+  const fallbackFilter = {
+    title: String(candidate?.title ?? track?.title ?? ''),
+    artist: String(candidate?.artist ?? track?.artist ?? ''),
+  }
+
+  if (source === 'qq') {
+    const parsed = await fetchQQSongLyric(providerId, fallbackFilter)
+    if (parsed === null) throw new Error('this version has no lyrics')
+    return {
+      source: 'qq',
+      providerId,
+      synced: parsed.synced,
+      lines: parsed.lines,
+      plain: parsed.plain,
+      instrumental: false,
+      matchedTitle: fallbackFilter.title,
+      matchedArtist: fallbackFilter.artist,
+      matchedAlbum: String(candidate?.album ?? ''),
+      matchedDuration: Number(candidate?.duration) || 0,
+    }
+  }
+
+  if (source === 'lrclib') {
+    const record = await requestJson(
+      `https://lrclib.net/api/get/${encodeURIComponent(providerId)}`,
+      { 'lrclib-client': 'dsh-music-player/1.0' },
+    )
+    const recordTitle = record?.trackName ?? fallbackFilter.title
+    const recordArtist = record?.artistName ?? fallbackFilter.artist
+    const parsed = filterLyrics(
+      record?.syncedLyrics
+        ? parseLrc(record.syncedLyrics)
+        : { synced: false, lines: [], plain: String(record?.plainLyrics ?? '') },
+      { title: recordTitle, artist: recordArtist },
+    )
+    return {
+      source: 'lrclib',
+      providerId,
+      synced: parsed.synced,
+      lines: parsed.lines,
+      plain: parsed.plain,
+      instrumental: record?.instrumental === true,
+      matchedTitle: recordTitle,
+      matchedArtist: recordArtist,
+      matchedAlbum: String(record?.albumName ?? candidate?.album ?? ''),
+      matchedDuration: Number(record?.duration) || Number(candidate?.duration) || 0,
+    }
+  }
+
+  throw new Error('unsupported lyric source')
 }
